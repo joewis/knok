@@ -159,3 +159,19 @@ def test_mail_in_flight_is_not_woken_again(paths):
 
     assert wake.tick(host, now=now + wake.QUIET_SECONDS + 1) == 0
     assert host.calls == []
+
+
+def test_gateway_identity_is_read_from_sys_argv(monkeypatch):
+    """The launcher hands the gateway its identity through sys.argv, not through the cmdline.
+
+    Hermes starts the gateway as `python -I -c "… sys.argv = [main.py, 'gateway', 'run'] …"`, so
+    /proc/self/cmdline carries the subcommand *inside one* element and a token scan over it stops
+    matching. That failed silently: no watcher, no log line, mail waiting for the next human
+    message (measured six days). Identity must therefore be read from sys.argv first.
+    """
+    monkeypatch.setattr(wake.sys, "argv", ["/opt/hermes/main.py", "gateway", "run"])
+    monkeypatch.setattr(wake, "_gateway_cmdline", lambda: "python -I -c import sys; ...")
+    assert wake._is_gateway_process() is True, "the launcher's argv is authoritative"
+
+    monkeypatch.setattr(wake.sys, "argv", ["/opt/hermes/main.py", "kanban", "run"])
+    assert wake._is_gateway_process() is False, "a cron run must not start a second watcher"

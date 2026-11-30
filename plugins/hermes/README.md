@@ -48,10 +48,19 @@ The wake needs a destination: `KNOK_WAKE_CHAT_ID`, and optionally `KNOK_WAKE_PLA
 The gateway process must see them. With `KNOK_WAKE_CHAT_ID` unset the plugin logs an error and
 starts no watcher — a wake placed in a guessed chat is worse than a wake that does not happen.
 
+`KNOK_WAKE_CHAT_NAME` and `KNOK_WAKE_USER_NAME` are the display names of that chat and user. They
+are required on Hermes builds before `91171b7f0b` (2026-10-23): those compare the injected source
+with the route's committed source field by field, and a missing name refuses the wake as
+`admission_conflict` before anything is written. Newer builds compare the route and the adapter
+only, so the names are inert there. The plugin warns at registration when they are unset, because
+this failure looks exactly like a wake that never fired.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `KNOK_WAKE_CHAT_ID` | *(required)* | the chat a turn is started in |
 | `KNOK_WAKE_PLATFORM` | `telegram` | platform name in the origin |
+| `KNOK_WAKE_CHAT_NAME` | *(empty)* | display name of the chat — required before `91171b7f0b` |
+| `KNOK_WAKE_USER_NAME` | *(empty)* | display name of the user — required before `91171b7f0b` |
 | `KNOK_WAKE_POLL_SECONDS` | `15` | inbox poll interval |
 | `KNOK_WAKE_QUIET_SECONDS` | `20` | inbox must be untouched this long before a wake |
 | `KNOK_WAKE_MIN_GAP_SECONDS` | `120` | minimum gap between two wakes |

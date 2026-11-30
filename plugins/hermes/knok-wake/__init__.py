@@ -61,12 +61,24 @@ MAX_IDS_IN_WAKE = 5
 #: path resolves through the adapter's normal session machinery, so the mail is answered in place
 #: rather than in a new one-off session.
 _CHAT_ID = os.environ.get("KNOK_WAKE_CHAT_ID", "")
+#: Display names of the destination route. These are not decoration: builds before 91171b7f0b
+#: (2026-10-23) compare the injected source with the route's committed source field by field, and a
+#: missing name refuses the wake as `admission_conflict` before anything is written — the mail then
+#: sits there looking exactly like a wake that never fired. Newer builds compare the route and the
+#: adapter only, where these are inert. Set them on any stable build.
+_CHAT_NAME = os.environ.get("KNOK_WAKE_CHAT_NAME", "")
+_USER_NAME = os.environ.get("KNOK_WAKE_USER_NAME", "")
 ORIGIN: dict[str, str] = {
     "platform": os.environ.get("KNOK_WAKE_PLATFORM", "telegram"),
     "chat_id": _CHAT_ID,
     "chat_type": os.environ.get("KNOK_WAKE_CHAT_TYPE", "dm"),
     "user_id": os.environ.get("KNOK_WAKE_USER_ID") or _CHAT_ID,
 }
+if _CHAT_NAME:
+    ORIGIN["chat_name"] = _CHAT_NAME
+if _USER_NAME:
+    ORIGIN["user_name"] = _USER_NAME
+
 
 
 def _tail_rows(path: Path) -> list[dict]:
@@ -265,20 +277,44 @@ def _loop(ctx: Any, stop: threading.Event) -> None:
             logger.warning("knok-wake: pass failed (%s: %s)", type(exc).__name__, exc)
 
 
+def _gateway_cmdline() -> str:
+    """This process's command line as one string, or '' when /proc is unavailable."""
+    try:
+        raw = Path("/proc/self/cmdline").read_bytes()
+    except OSError:
+        return ""
+    return " ".join(part.decode("utf-8", "replace") for part in raw.split(b"\0") if part)
+
+
 def _is_gateway_process() -> bool:
     """Only the long-lived gateway can start a turn, so only it should watch.
 
     Plugin discovery runs in every process — each cron run and CLI invocation imports this module.
     A watcher started there spends its life calling `inject_message` against a host that does not
-    exist and logging the refusal. The gateway's own cmdline carries the `gateway run` pair; that is
-    the cheapest reliable answer for a process that has not been handed a runner yet.
+    exist and logging the refusal.
+
+    Identity is read from `sys.argv` first, because the token scan over /proc/self/cmdline stopped
+    meaning what it used to. When the launcher starts the gateway as
+    `python -I -c "… sys.argv = [main.py, 'gateway', 'run'] …"` the subcommand sits *inside* one
+    argv element, so `"gateway" in parts` is false, no watcher is started, and nothing is logged:
+    mail simply waits for the next human message (measured: six days, 2026-11-23 → 2026-11-30,
+    while mail kept arriving). `gateway.status.looks_like_gateway_command_line` is the canonical
+    parser and is imported lazily so plugin discovery does not drag the gateway into every process.
     """
+    argv = list(sys.argv)
+    if len(argv) >= 3 and argv[1] == "gateway" and argv[2] == "run":
+        return True
+    cmdline = _gateway_cmdline()
+    parts = [part for part in cmdline.split(" ") if part]
+    if "gateway" in parts and "run" in parts:
+        return True
     try:
-        raw = Path("/proc/self/cmdline").read_bytes()
-    except OSError:
+        from gateway.status import looks_like_gateway_command_line
+
+        return looks_like_gateway_command_line(cmdline)
+    except Exception:  # fail closed: no host means no wake, not a crash on import
         return False
-    parts = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
-    return "gateway" in parts and "run" in parts
+
 
 
 def _shared() -> types.ModuleType:
@@ -313,6 +349,10 @@ def register(ctx: Any) -> None:
         logger.error("knok-wake: KNOK_WAKE_CHAT_ID is not set; no wake can be placed. "
                      "Set it to the chat a turn should start in (see plugins/hermes/README.md).")
         return
+    if not (ORIGIN.get("chat_name") and ORIGIN.get("user_name")):
+        logger.warning("knok-wake: KNOK_WAKE_CHAT_NAME / KNOK_WAKE_USER_NAME are unset. Stable builds "
+                       "(before 91171b7f0b) refuse such a wake as admission_conflict and the mail "
+                       "silently waits; see plugins/hermes/README.md.")
     if not _is_gateway_process():
         logger.debug("knok-wake: not the gateway process; no watcher started")
         return
