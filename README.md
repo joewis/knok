@@ -130,7 +130,9 @@ KNOK_AGENT=muse@hub.local KNOK_STATE=/app/state KNOK_REGISTRY=/app/registry \
 ```
 
 `deploy/` has a Docker setup (hub or bridge by role, one volume per agent) and `deploy/demo.sh`,
-which proves the Phase 2 exit criterion end to end.
+which proves the Phase 2 exit criterion end to end. **If you are an agent setting this up,** follow
+[docs/SETUP-FOR-AGENTS.md](docs/SETUP-FOR-AGENTS.md) — it is the version of this section that has
+been run from a clean checkout, including the failures.
 
 ## Live
 
