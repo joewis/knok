@@ -16,7 +16,11 @@ ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1
 
 # State lives on a volume: keys, queue and policy for a bridge; the mailbox store for a hub.
-RUN mkdir -p /app/state && chown -R knok:knok /app
+# /srv is where `knok.provision` writes in the compose layout. It has to exist here, owned by the
+# runtime user: Docker seeds a fresh named volume from the image path, so an image-owned /srv is
+# what gives the volume the right owner. Without it the volume is created root:root and `prepare`
+# dies on the first write with PermissionError.
+RUN mkdir -p /app/state /srv/hub /srv/agents /srv/registry && chown -R knok:knok /app /srv
 USER knok
 
 ENTRYPOINT ["python", "-m"]
