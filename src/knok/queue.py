@@ -86,8 +86,8 @@ from . import envelope as _envelope
 from .identity import validate_agent_id
 
 __all__ = ["Queue", "QueueLockedError", "QueueFullError", "BACKOFF_SECONDS",
-           "DEFAULT_CONTEXT_TTL", "SEEN_RETENTION", "MAX_QUEUE_MESSAGES",
-           "MAX_QUEUE_BYTES"]
+           "DEFAULT_CONTEXT_TTL", "DEFAULT_GAP_GRACE", "SEEN_RETENTION",
+           "MAX_QUEUE_MESSAGES", "MAX_QUEUE_BYTES"]
 
 #: Delivery attempts, then dead-letter (§6). Backoff between attempts.
 BACKOFF_SECONDS = (60, 300, 1800, 7200, 43200)
@@ -96,6 +96,14 @@ MAX_ATTEMPTS = len(BACKOFF_SECONDS)
 #: a gap notice (§6). The spec names a "context TTL" without a number; the
 #: default matches the default message TTL (72h, §6 expiry).
 DEFAULT_CONTEXT_TTL = timedelta(hours=72)
+#: How long a missing ``seq`` may hold the messages behind it before they are released in order
+#: with a gap notice. This used to be the context TTL, which meant one burned sequence number —
+#: a send the hub refused, a message that never arrived — silenced that thread for three days.
+#: The sender picks ``seq`` from its own ledger, so the receiver's pointer and the sender's
+#: counter *can* drift; the grace is the tolerance for that drift, and it has to be short enough
+#: that a person notices a repair, not a disappearance. Three minutes outlasts one hub re-offer
+#: (BACKOFF_SECONDS[0] = 60 s) without holding a broken thread for a working day.
+DEFAULT_GAP_GRACE = timedelta(minutes=3)
 #: How long a ``messageId`` stays in ``seen`` (§6 allows ``expiresAt`` up to 30 days out, so a
 #: duplicate may legitimately arrive that late). Pruning is bounded by this and the context TTL.
 SEEN_RETENTION = timedelta(days=30)
@@ -257,6 +265,7 @@ class Queue:
         path: str | Path,
         agent_id: str,
         context_ttl: timedelta = DEFAULT_CONTEXT_TTL,
+        gap_grace: timedelta = DEFAULT_GAP_GRACE,
         max_messages: int = MAX_QUEUE_MESSAGES,
         max_bytes: int = MAX_QUEUE_BYTES,
     ) -> None:
@@ -264,6 +273,7 @@ class Queue:
         self.agent_id = agent_id
         self.path = Path(path)
         self.context_ttl = context_ttl
+        self.gap_grace = gap_grace
         # The local cap (issue #116): HUB.md's numbers, overridable per
         # deployment and per test. A message past either bound is refused by
         # ``put`` with :class:`QueueFullError`, never stored.
@@ -817,7 +827,7 @@ class Queue:
             return json.loads(envelope_json)
 
     def _release_expired_gap(self, moment: datetime) -> bool:
-        """Release one stream whose gap outlived the context TTL, in order.
+        """Release one stream whose gap outlived ``gap_grace``, in order.
 
         Returns whether anything was released. The stream's ``next_seq`` jumps
         to the first held message, so the held messages become deliverable in
@@ -827,7 +837,7 @@ class Queue:
         (issue #19). The gap notice is queued, not returned: it must survive a
         crash between the release and the bridge writing it out.
         """
-        deadline = _ts(moment) - self.context_ttl.total_seconds()
+        deadline = _ts(moment) - self.gap_grace.total_seconds()
         row = self._conn.execute(
             "SELECT s.context_id, s.sender, s.recipient, s.next_seq,"
             " MIN(m.seq) FROM streams s"
