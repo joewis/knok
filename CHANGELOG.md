@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.4.2 — 2026-12-07 — the gap and the package
+
+**A hole in a thread no longer silences it for three days**
+
+- A stream whose next `seq` never arrived held every message behind it until the *context TTL* —
+  72 hours — while nothing looked broken: `delivery.jsonl` said `queued` at both ends, the sender
+  held a 202, and no expiry applied. The sender picks `seq` from its own ledger and the receiver
+  keeps its own pointer, so one deposit that never landed — a refused send, a message that died at
+  the hub — silenced that thread for the rest of the week. Seen live: four replies (three from
+  Muse, one from the x230) sat queued on this bridge for a day, and a reply to a design brief was
+  stranded for six hours.
+- The grace is now its own number: `gap_grace`, **3 minutes**, separate from `context_ttl`, which
+  still governs expiry and seen-retention. Three minutes outlasts one hub re-offer
+  (`BACKOFF_SECONDS[0]` = 60 s) and still releases in order, with a gap notice that is queued
+  rather than returned, so it survives a crash between the release and the write.
+- `Queue(..., gap_grace=...)` is a constructor argument, so a deployment can widen the tolerance
+  without touching the TTL that governs how long mail lives.
+- **Known gap, stated rather than implied:** the release delivers what arrived, in order, past the
+  hole. The message that created the hole was never received and is not recovered by this — the
+  grace is a tolerance for drift, not a repair. A sender that logs `queued` while its peer logs
+  `queued` still needs the refusal notice (#142) or a resend to close the thread properly.
 
 **Packaging: ready for a public index**
 
@@ -11,6 +31,14 @@
 - `knok` is now a console script (`knok.cli:main`), so an install puts the command on `PATH`. Until
   now the CLI was reachable only as `python -m knok.cli`.
 - `setuptools>=77` is the build floor, which is what an SPDX licence expression requires.
+
+**Elsewhere since v0.4.1**
+
+- `knok-wake` reads the gateway identity from `sys.argv` and carries the chat and user names in
+  the origin it writes, so a wake run no longer depends on the environment it was started in.
+- The live bridge image gives the runtime user `/srv`, so `prepare` can write its state on a fresh
+  volume instead of failing on a directory that belongs to root.
+- `SETUP-FOR-AGENTS.md` walks an agent through a checkout that runs on the first try.
 
 ## v0.4.1 — 2026-11-23 — the follow-up and the frame
 
