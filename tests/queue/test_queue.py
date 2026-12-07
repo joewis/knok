@@ -120,8 +120,10 @@ def test_gap_holds_resend_reports_and_close_releases(queue, envelope_factory):
     assert queue.get(T0)["seq"] == 3  # held message released in order
 
 
-def test_gap_released_in_order_with_notice_after_ttl(tmp_path, envelope_factory):
-    with Queue(tmp_path / "q.sqlite", OWNER, context_ttl=timedelta(seconds=60)) as q:
+def test_gap_released_in_order_with_notice_after_grace(tmp_path, envelope_factory):
+    with Queue(
+        tmp_path / "q.sqlite", OWNER, gap_grace=timedelta(seconds=60)
+    ) as q:
         for seq in (0, 2):
             q.put(
                 _env(envelope_factory, seq=seq, message={"messageId": f"m-{seq}"}), T0
@@ -139,8 +141,10 @@ def test_gap_released_in_order_with_notice_after_ttl(tmp_path, envelope_factory)
         assert q.get(_at(61)) is None
 
 
-def test_gap_closing_before_ttl_cancels_the_notice(tmp_path, envelope_factory):
-    with Queue(tmp_path / "q.sqlite", OWNER, context_ttl=timedelta(seconds=60)) as q:
+def test_gap_closing_before_grace_cancels_the_notice(tmp_path, envelope_factory):
+    with Queue(
+        tmp_path / "q.sqlite", OWNER, gap_grace=timedelta(seconds=60)
+    ) as q:
         for seq in (0, 2):
             q.put(
                 _env(envelope_factory, seq=seq, message={"messageId": f"m-{seq}"}), T0
@@ -151,6 +155,28 @@ def test_gap_closing_before_ttl_cancels_the_notice(tmp_path, envelope_factory):
         assert q.get(_at(61))["seq"] == 1  # no gap notice: the gap closed
         q.ack("m-1", _at(61))
         assert q.get(_at(61))["seq"] == 2
+
+
+def test_gap_releases_after_minutes_not_the_context_ttl(tmp_path, envelope_factory):
+    """A burned ``seq`` must not silence a thread for the context TTL (72 h).
+
+    The sender derives ``seq`` from its own ledger and the receiver keeps its own pointer, so the
+    two can drift: a send the hub refused, or one that never arrived, leaves a hole the receiver
+    waits on. That wait used to be the context TTL — three days of silence on a working thread,
+    invisible at both ends. The grace is the reorder tolerance; the TTL governs expiry, not
+    ordering.
+    """
+    with Queue(tmp_path / "q.sqlite", OWNER) as q:
+        q.put(_env(envelope_factory, seq=0, message={"messageId": "m-0"}), T0)
+        assert q.get(T0)["seq"] == 0
+        q.ack("m-0", T0)
+        q.put(_env(envelope_factory, seq=5, message={"messageId": "m-5"}), T0)
+        assert q.get(_at(120)) is None  # inside the grace: still held, still ordered
+        notice = q.get(_at(181))
+        assert notice["kind"] == "gap"
+        assert notice["missing"] == [1, 2, 3, 4]
+        assert q.get(_at(181))["seq"] == 5
+        q.ack("m-5", _at(181))
 
 
 def test_backoff_between_attempts(queue, envelope_factory):
@@ -338,7 +364,7 @@ def test_late_arrival_after_release_is_delivered_with_a_late_notice(
     tmp_path, envelope_factory
 ):
     """The gap release skips a seq; the message bearing it must still arrive (issue #19)."""
-    with Queue(tmp_path / "q.sqlite", OWNER, context_ttl=timedelta(seconds=60)) as q:
+    with Queue(tmp_path / "q.sqlite", OWNER, gap_grace=timedelta(seconds=60)) as q:
         for seq in (0, 2):
             q.put(
                 _env(envelope_factory, seq=seq, message={"messageId": f"m-{seq}"}), T0
@@ -488,7 +514,7 @@ def test_a_notice_is_re_offered_until_the_bridge_confirms_it(tmp_path, envelope_
 
 
 def test_confirmed_notices_do_not_block_later_ones(tmp_path, envelope_factory):
-    with Queue(tmp_path / "q.sqlite", OWNER, context_ttl=timedelta(seconds=60)) as q:
+    with Queue(tmp_path / "q.sqlite", OWNER, gap_grace=timedelta(seconds=60)) as q:
         for seq in (0, 2):
             q.put(_env(envelope_factory, seq=seq, message={"messageId": f"m-{seq}"}), T0)
         q.get(T0)

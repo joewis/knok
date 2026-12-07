@@ -97,3 +97,17 @@ services:
     volumes:
       - /home/openclaw/.knok-kiko:/home/openclaw/.knok-kiko
       - /srv/knok-live/registry:/srv/knok-live/registry:ro
+
+  bridge-bobby:
+    <<: *bridge
+    user: "1000:1000"
+    environment:
+      KNOK_ROLE: bridge
+      KNOK_AGENT: bobby@knok.local
+      KNOK_STATE: /home/openclaw/.knok-bobby
+      KNOK_REGISTRY: /srv/knok-live/registry
+      KNOK_HUB_URL: http://100.81.75.26:18443
+      KNOK_POLL: "2"
+    volumes:
+      - /home/openclaw/.knok-bobby:/home/openclaw/.knok-bobby
+      - /srv/knok-live/registry:/srv/knok-live/registry:ro
