@@ -20,7 +20,7 @@
 name: knok-live
 
 x-knok: &knok
-  image: knok:0.4.0
+  image: knok:0.4.2
   build:
     context: ../..
     dockerfile: deploy/Dockerfile
