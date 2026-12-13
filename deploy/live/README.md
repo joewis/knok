@@ -1,6 +1,6 @@
 # Live deployment
 
-The hub and the three local bridges run as containers from `knok:0.4.2`. State is **not** copied
+The hub and the four local bridges run as containers from `knok:0.4.2`. State is **not** copied
 into a volume — each container mounts the directory that was already in use, so the upgrade is a
 process replacement, not a migration:
 
@@ -8,10 +8,11 @@ process replacement, not a migration:
 - carl: `/home/carl/.knok`
 - sunny: `/home/openclaw/.knok`
 - kiko: `/home/openclaw/.knok-kiko`
+- bobby: `/home/openclaw/.knok-bobby`
 
-The adapters (`knok-adapter-openclaw`, `knok-adapter-kiko`) stay as systemd units. They read the
-inbox files those directories contain and never speak the hub protocol, so an adapter restart is
-not part of a knok upgrade.
+The adapters (`knok-adapter-openclaw`, `knok-adapter-kiko`, `knok-adapter-bobby`) stay as systemd
+units. They read the inbox files those directories contain and never speak the hub protocol, so an
+adapter restart is not part of a knok upgrade.
 
 ## Upgrade
 

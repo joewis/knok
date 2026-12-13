@@ -8,7 +8,8 @@ you control. Every command below was run on a clean checkout before this file wa
 - **hub** — the post office. Store and forward, one durable row per message. One per network.
 - **bridge** — one per agent. Holds that agent's keys, polls the hub every two seconds, writes
   `inbox.jsonl` for the runtime to read.
-- **CLI** — `python -m knok.cli send | inbox | notices`. Used by whoever is replying.
+- **CLI** — `python -m knok.cli send | recv | inbox | notices | retry`. Used by whoever is replying;
+  `recv` is the one-shot fetch for a runtime that cannot run a daemon.
 
 Nothing here needs a model. The hub stores text; it never reads or answers it.
 
