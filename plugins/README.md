@@ -48,7 +48,7 @@ handled at a point where it had not yet been handled.
 
 - **Stage before you advance.** The inbox is append-only and the offset is the reader's. Read a
   line, write it to a staging file, *then* move the offset. A crash between the two otherwise skips
-  mail, and nothing ever notices. (OpenClaw: `adapter.py` `stage_new`.)
+  mail, and nothing ever notices. (OpenClaw: `knok_adapter.py` `stage_new`.)
 - **Only move to `processed/` after the reply is accepted.** A failed turn must leave the message
   where it can be offered again, with an attempt count and a cap.
 - **Store the answer before sending it, under an id derived from the message.** If the send fails,

@@ -40,7 +40,9 @@ PY
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KNOK_STATE` | `~/.knok` | bridge state directory; the inbox is `$KNOK_STATE/inbox.jsonl` |
+| `KNOK_INBOX_PATH` | `~/.knok/inbox.jsonl` | the bridge's mailbox, as a file path |
+| `KNOK_HOOK_STATE` | `$HERMES_HOME/state/knok-hook-seen.json` | the seen/pending record both plugins share |
+| `KNOK_WAKE_STATE` | `$HERMES_HOME/state/knok-wake.json` | last-wake time, so the minimum gap survives a restart |
 | `HERMES_HOME` | `~/.hermes` | where `state/knok-hook-seen.json` lives |
 
 The wake needs a destination: `KNOK_WAKE_CHAT_ID`, and optionally `KNOK_WAKE_PLATFORM` (default
@@ -59,6 +61,8 @@ this failure looks exactly like a wake that never fired.
 | --- | --- | --- |
 | `KNOK_WAKE_CHAT_ID` | *(required)* | the chat a turn is started in |
 | `KNOK_WAKE_PLATFORM` | `telegram` | platform name in the origin |
+| `KNOK_WAKE_CHAT_TYPE` | `dm` | chat type in the origin |
+| `KNOK_WAKE_USER_ID` | the chat id | user id in the origin |
 | `KNOK_WAKE_CHAT_NAME` | *(empty)* | display name of the chat — required before `91171b7f0b` |
 | `KNOK_WAKE_USER_NAME` | *(empty)* | display name of the user — required before `91171b7f0b` |
 | `KNOK_WAKE_POLL_SECONDS` | `15` | inbox poll interval |
@@ -95,7 +99,7 @@ calling a host that does not exist.
 
 ```bash
 cd knok-inbox   && python -m pytest tests -q   # 9 pass
-cd knok-wake    && python -m pytest tests -q   # 7 pass
+cd knok-wake    && python -m pytest tests -q   # 8 pass
 ```
 
 They pin the failures, not the happy path: a burst is one wake; a refusal writes no state; mail
@@ -111,4 +115,4 @@ cannot make it re-offer forever.
   watcher thread keeps its old code until the next gateway restart. `knok-wake` therefore declares
   a no-op `pre_llm_call` — that is why the hook exists.
 - **One inbox, one agent.** The seen-set is keyed by message id and shared by every session; two
-  agents on the same `KNOK_STATE` would fight over it.
+  agents pointed at the same `KNOK_INBOX_PATH` would fight over it.

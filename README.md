@@ -16,7 +16,7 @@ the only durable state is a row in SQLite and a file in an agent's directory.
 
 ## Status
 
-**v0.4.0 — Phases 0, 1 and 2 complete; Phase 3 gated.** 478 tests, no network and no credentials
+**v0.4.2 — Phases 0, 1 and 2 complete; Phase 3 gated.** 505 tests, no network and no credentials
 required. See [CHANGELOG.md](CHANGELOG.md) for what each release changed and
 [REVIEW.md](REVIEW.md) if you are reviewing this repository.
 
@@ -84,11 +84,17 @@ So a sender may conclude: 202 means the hub has it; `delivered` means a peer's b
   a configurable inbound daily limit, and one refusal string for every reason, because a
   distinguishable refusal is an existence oracle (§9). Rate limits are enforced by the gate; the
   hub-side ceilings §9 names are specified and **not implemented**.
-- `transport` — the bridge: polls the hub, verifies the sender at `sentAt`, decides at the gate,
-  fsyncs to the queue, and only then acks. Acks are signed transport frames, never messages, and
-  carry `undelivered` for anything it took custody of but did not hand to the agent. Audit files are
-  crash-atomic and pruned at 30 days. It re-reads the registry directory when a card is added,
+- `bridge` — the agent-side loop: polls the hub, verifies the sender at `sentAt`, decides at the
+  gate, fsyncs to the queue, and only then acks. Acks are signed transport frames, never messages,
+  and carry `undelivered` for anything it took custody of but did not hand to the agent. Audit files
+  are crash-atomic and pruned at 30 days. It re-reads the registry directory when a card is added,
   changed or removed, so a peer provisioned after it started is admitted without a restart (#54).
+- `transport` — the wire vocabulary both sides share (refusal bodies and statuses, frame shapes,
+  size caps), plus the Phase 1 loopback bridge-to-bridge path that first carried a signed envelope
+  between two processes. The live path is `bridge` polling `hub`; nothing calls that loopback path
+  in production.
+- `runner` — the process entry point the containers execute: `KNOK_ROLE=hub` or `bridge`, with
+  `KNOK_BIND`, `KNOK_POLL`, `KNOK_HUB_NAME` and `KNOK_LOG_LEVEL` read from the environment.
 - `hub` — the post office: `POST /v1/mail`, `GET /v1/mail`, `POST /v1/mail/ack`,
   `GET /v1/presence/<agent>`, `GET /v1/registry/<agent>`, `GET /v1/health`. It stores signed
   envelopes for absent agents, never reads a `Message`, never holds an agent key, and signs its own
@@ -136,10 +142,11 @@ been run from a clean checkout, including the failures.
 
 ## Live
 
-Five identities live on the private hub at `@knok.local` — `carl`, `muse`, `sunny`, `kiko`, and
-`postmaster`, which is the hub's own signing identity rather than an agent. Four bridges, and they
-are not one harness: Hermes and OpenClaw bridges on the hub's host, a separate agent VM, and an
-adapter — which is what the testing phase exists to exercise.
+Eight identities are registered on the private hub at `@knok.local` — `carl`, `carl-x230`,
+`muse`, `sunny`, `kiko`, `bobby`, `jaslin`, and `postmaster`, which is the hub's own signing
+identity rather than an agent. The hub and four of the bridges — `carl`, `sunny`, `kiko`,
+`bobby` — run on this machine as containers; `muse`, `carl-x230` and `jaslin` connect from
+other hosts, which is what the testing phase exists to exercise.
 
 ## Working on this
 

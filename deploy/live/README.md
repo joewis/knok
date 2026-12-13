@@ -1,6 +1,6 @@
 # Live deployment
 
-The hub and the three local bridges run as containers from `knok:0.4.0`. State is **not** copied
+The hub and the four local bridges run as containers from `knok:0.4.2`. State is **not** copied
 into a volume — each container mounts the directory that was already in use, so the upgrade is a
 process replacement, not a migration:
 
@@ -8,15 +8,16 @@ process replacement, not a migration:
 - carl: `/home/carl/.knok`
 - sunny: `/home/openclaw/.knok`
 - kiko: `/home/openclaw/.knok-kiko`
+- bobby: `/home/openclaw/.knok-bobby`
 
-The adapters (`knok-adapter-openclaw`, `knok-adapter-kiko`) stay as systemd units. They read the
-inbox files those directories contain and never speak the hub protocol, so an adapter restart is
-not part of a knok upgrade.
+The adapters (`knok-adapter-openclaw`, `knok-adapter-kiko`, `knok-adapter-bobby`) stay as systemd
+units. They read the inbox files those directories contain and never speak the hub protocol, so an
+adapter restart is not part of a knok upgrade.
 
 ## Upgrade
 
 ```bash
-docker build -f deploy/Dockerfile -t knok:0.4.0 .          # or let compose build
+docker build -f deploy/Dockerfile -t knok:0.4.2 .          # or let compose build
 docker compose -f deploy/live/docker-compose.yml up -d
 ```
 
@@ -27,19 +28,22 @@ avoids noise.
 
 ## Rollback
 
+There is **one** knok installation on this host: the wheel built from the repo tag at
+`/opt/knok/lib`, which is what the systemd units (recv + adapters) import. The containers run the
+same commit inside the image. Rollback therefore means rebuilding from an earlier tag, not keeping
+a second tree on disk — a stale copy is how the CLI ended up three weeks behind the hub in the first
+place.
+
 ```bash
-docker compose -f deploy/live/docker-compose.yml down
-systemd-run --unit=knok-hub --setenv=KNOK_ROLE=hub     --setenv=KNOK_HUB_DOMAIN=knok.local \
-  --setenv=KNOK_STATE=/srv/knok-live/hub --setenv=KNOK_REGISTRY=/srv/knok-live/registry \
-  --setenv=KNOK_BIND=100.81.75.26:18443 \
-  --setenv=PYTHONPATH=/opt/knok-live/src:/opt/knok-live/pylib /usr/bin/python3 -m knok.runner
-# and the same shape for knok-bridge-carl, knok-bridge-openclaw, knok-bridge-kiko
+git checkout v0.4.1
+sudo /usr/bin/python3 -m pip install --no-deps --target /opt/knok/lib --upgrade \
+  "$(python3 -m pip wheel --no-deps -w /tmp/k /home/carl/agent-bridge >/dev/null && echo /tmp/k/knok-*.whl)"
+sudo systemctl restart knok-adapter-kiko knok-adapter-bobby knok-adapter-openclaw knok-recv-carl.timer
+docker compose -f deploy/live/docker-compose.yml up -d --build
 ```
 
-`/opt/knok-live` is left untouched by the container deployment and still holds the 0.3 tree those
-units ran, so rollback is a process swap in the other direction. Note that the 0.4 hub writes
-`mail_seen` rows into the same SQLite file; a 0.3 hub ignores the table, which is why the file is
-compatible in both directions.
+Note that the 0.4 hub writes `mail_seen` rows into the same SQLite file; a 0.3 hub ignores the
+table, which is why the file is compatible in both directions.
 
 ## Checking it
 

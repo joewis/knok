@@ -1,4 +1,4 @@
-# The live hub and the three bridges that run on elitedesk.
+# The live hub and the four bridges that run on elitedesk.
 #
 # This file describes what is actually running, not a demo. It replaces four transient systemd
 # units, which had `Restart=no` and would not have survived a reboot: the containers restart
@@ -20,7 +20,7 @@
 name: knok-live
 
 x-knok: &knok
-  image: knok:0.4.0
+  image: knok:0.4.2
   build:
     context: ../..
     dockerfile: deploy/Dockerfile
